@@ -1,7 +1,7 @@
 (() => {
     "use strict";
 
-    const NODE_ID = "PROTECT-NODE-01";
+    const NODE_ID = "protect-esp32-01";
     let currentData = null;
     let currentFilter = "ALL";
     let graceRemaining = 0;
@@ -386,11 +386,112 @@
         el("statPowerCuts").textContent = stats.power_cuts_survived ?? 0;
     }
 
+    function renderSerialHardware(node, serial, espEvents) {
+        // Hardware sensor tiles matching PROTECT-ESP32 config.h
+        const doorEl = el("hwDoorState");
+        const doorVal = (node.door_state || "closed").toUpperCase();
+        doorEl.textContent = doorVal;
+        doorEl.className = "fw-bold font-mono mt-1 " + (doorVal === "OPEN" ? "text-danger" : "text-success");
+
+        const p1El = el("hwPir1State");
+        const p1Val = (node.pir1_state || "clear").toUpperCase().replace("_", " ");
+        p1El.textContent = p1Val;
+        p1El.className = "fw-bold font-mono mt-1 " +
+            (p1Val === "MOTION" ? "text-warning" : p1Val === "WARMING UP" ? "text-info" : "text-success");
+
+        const p2El = el("hwPir2State");
+        const p2Val = (node.pir2_state || "clear").toUpperCase().replace("_", " ");
+        p2El.textContent = p2Val;
+        p2El.className = "fw-bold font-mono mt-1 " +
+            (p2Val === "MOTION" ? "text-warning" : p2Val === "WARMING UP" ? "text-info" : "text-success");
+
+        // ESP32 LEDs (updateStatusLEDs in PROTECT-ESP32.ino)
+        const ylw = el("ledYellowBadge");
+        const red = el("ledRedBadge");
+        const buz = el("hwBuzzerText");
+        ylw.className = node.armed ? "badge text-bg-warning" : "badge bg-secondary bg-opacity-50 text-light";
+        red.className = node.siren_active ? "badge text-bg-danger" : "badge bg-secondary bg-opacity-50 text-light";
+        buz.textContent = node.siren_active ? "BUZZER ON" : "QUIET";
+        buz.className = node.siren_active ? "text-danger fw-bold ms-1" : "text-secondary ms-1";
+
+        // Serial connection badge & button
+        const badge = el("serialConnBadge");
+        const btnConn = el("btnSerialConnect");
+        const tabSt = el("serialTabStatus");
+        if (serial && serial.connected) {
+            badge.className = "badge font-mono text-bg-success";
+            badge.textContent = `USB CONNECTED (${serial.port})`;
+            btnConn.className = "btn btn-sm btn-outline-danger fw-semibold";
+            btnConn.innerHTML = `<i class="bi bi-x-circle me-1"></i>Disconnect`;
+            tabSt.textContent = `Connected: ${serial.port} @ ${serial.baudrate}`;
+        } else {
+            badge.className = "badge font-mono bg-secondary bg-opacity-25 text-light border border-secondary border-opacity-25";
+            badge.textContent = "USB DISCONNECTED";
+            btnConn.className = "btn btn-sm btn-info fw-semibold";
+            btnConn.innerHTML = `<i class="bi bi-plug me-1"></i>Connect USB`;
+            tabSt.textContent = serial?.last_error ? `Error: ${serial.last_error}` : "Disconnected";
+        }
+
+        // Serial console stream
+        const consoleBox = el("serialConsoleBox");
+        if (serial && serial.logs && serial.logs.length > 0) {
+            const wasAtBottom = consoleBox.scrollHeight - consoleBox.scrollTop - consoleBox.clientHeight < 40;
+            consoleBox.textContent = serial.logs
+                .map((l) => `[${formatLocalTime(l.ts)}] [${l.dir}] ${l.text}`)
+                .join("\n");
+            if (wasAtBottom) {
+                consoleBox.scrollTop = consoleBox.scrollHeight;
+            }
+        }
+
+        // Raw esp_events SQLite table
+        const evBody = el("espEventsBody");
+        if (!espEvents || espEvents.length === 0) {
+            evBody.innerHTML = `<tr><td colspan="5" class="text-center text-secondary py-3">Waiting for hardware events...</td></tr>`;
+        } else {
+            evBody.innerHTML = espEvents
+                .map((ev) => `
+                    <tr>
+                        <td class="font-mono small text-info">${escapeHtml(ev.event_id)}</td>
+                        <td class="small">${escapeHtml(ev.event_type)}</td>
+                        <td class="font-mono small">${escapeHtml(ev.sensor_id)}</td>
+                        <td><span class="badge bg-dark border border-secondary border-opacity-50 font-mono">${escapeHtml(ev.state)}</span></td>
+                        <td class="font-mono small text-secondary">${ev.uptime_ms}ms</td>
+                    </tr>
+                `)
+                .join("");
+        }
+    }
+
+    async function loadSerialPorts() {
+        try {
+            const res = await apiFetch("/api/serial/ports");
+            const sel = el("serialPortSelect");
+            const prev = sel.value;
+            if (!res.ports || res.ports.length === 0) {
+                sel.innerHTML = `<option value="">No COM ports found</option>`;
+                return;
+            }
+            sel.innerHTML = res.ports
+                .map((p) => `<option value="${escapeHtml(p.device)}">${escapeHtml(p.device)} — ${escapeHtml(p.description)}</option>`)
+                .join("");
+            if (prev && res.ports.some((p) => p.device === prev)) {
+                sel.value = prev;
+            } else {
+                const cp = res.ports.find((p) => /cp210|uart|usb|ch340/i.test(p.description));
+                if (cp) sel.value = cp.device;
+            }
+        } catch (err) {
+            console.error("Serial port scan error:", err);
+        }
+    }
+
     async function refreshDashboard() {
         try {
             const data = await apiFetch(`/api/dashboard?node_id=${encodeURIComponent(NODE_ID)}`);
             currentData = data;
             renderNodeControls(data.node);
+            renderSerialHardware(data.node, data.serial, data.esp_events);
             renderGraceBanner(data.active_grace_alert, data.node.grace_period_seconds);
             renderSparkline(data.telemetry, data.node.threat_threshold);
             renderAlertsTable(data.alerts);
@@ -584,6 +685,49 @@
         }, 100);
 
         // Initial load + 1.5s server polling
+        el("btnRefreshPorts").addEventListener("click", loadSerialPorts);
+
+        el("btnSerialConnect").addEventListener("click", async () => {
+            const connected = currentData?.serial?.connected;
+            try {
+                if (connected) {
+                    await apiFetch("/api/serial/disconnect", { method: "POST" });
+                    showToast("Disconnected ESP32 USB Serial.", "secondary");
+                } else {
+                    const port = el("serialPortSelect").value;
+                    if (!port) {
+                        showToast("Select a COM port first (e.g. COM3).", "warning");
+                        return;
+                    }
+                    await apiFetch("/api/serial/connect", {
+                        method: "POST",
+                        body: JSON.stringify({ port, baudrate: 115200 }),
+                    });
+                    showToast(`Connected to ESP32 on ${port}!`, "success");
+                }
+                await refreshDashboard();
+            } catch (err) {
+                showToast(err.message, "danger");
+            }
+        });
+
+        document.querySelectorAll(".serial-cmd-btn").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                const cmd = btn.dataset.cmd;
+                try {
+                    await apiFetch("/api/serial/command", {
+                        method: "POST",
+                        body: JSON.stringify({ command: cmd }),
+                    });
+                    showToast(`Sent '${cmd}' to ESP32 over USB Serial.`, "info");
+                    await refreshDashboard();
+                } catch (err) {
+                    showToast(err.message, "danger");
+                }
+            });
+        });
+
+        loadSerialPorts();
         refreshDashboard();
         setInterval(refreshDashboard, 1500);
     });

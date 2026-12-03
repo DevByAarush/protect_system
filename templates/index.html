@@ -19,7 +19,7 @@
                 <div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <span class="fw-bold fs-5 tracking-tight">P.R.O.T.E.C.T. System</span>
-                        <span class="badge rounded-pill text-bg-info bg-opacity-25 text-info border border-info border-opacity-25 font-mono" id="navNodeBadge">PROTECT-NODE-01</span>
+                        <span class="badge rounded-pill text-bg-info bg-opacity-25 text-info border border-info border-opacity-25 font-mono" id="navNodeBadge">protect-esp32-01</span>
                     </div>
                     <div class="tagline-text d-none d-sm-block">
                         Perimeter Real-time Observation, Threat Evaluation &amp; Classification Technology — <em>"Because true safety requires a P.R.O.T.E.C.T. that never sleeps."</em>
@@ -78,6 +78,67 @@
             <!-- TAB 1: LIVE COMMAND CENTER -->
             <!-- ============================================================ -->
             <div class="tab-pane fade show active" id="tab-dashboard" role="tabpanel">
+
+                <!-- ESP32 USB Serial Bridge & Live Hardware Sensors (PROTECT-ESP32 v0.1.0) -->
+                <section class="tac-card mb-4">
+                    <div class="tac-card-header flex-wrap">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <i class="bi bi-usb-symbol text-info fs-5"></i>
+                            <span class="fw-semibold">ESP32 USB Serial Bridge</span>
+                            <span class="badge font-mono bg-secondary bg-opacity-25 text-light border border-secondary border-opacity-25" id="serialConnBadge">USB DISCONNECTED</span>
+                            <span class="small text-secondary d-none d-md-inline">(Close Arduino Serial Monitor before connecting)</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <select id="serialPortSelect" class="form-select form-select-sm form-select-dark font-mono" style="width: auto; min-width: 170px;">
+                                <option value="">Detecting COM ports...</option>
+                            </select>
+                            <button id="btnRefreshPorts" class="btn btn-sm btn-outline-secondary" type="button" title="Refresh COM ports">
+                                <i class="bi bi-arrow-clockwise"></i>
+                            </button>
+                            <button id="btnSerialConnect" class="btn btn-sm btn-info fw-semibold" type="button">
+                                <i class="bi bi-plug me-1"></i>Connect USB
+                            </button>
+                            <div class="btn-group btn-group-sm" role="group">
+                                <button class="btn btn-outline-success serial-cmd-btn" data-cmd="ARM" type="button">ARM</button>
+                                <button class="btn btn-outline-warning serial-cmd-btn" data-cmd="DISARM" type="button">DISARM</button>
+                                <button class="btn btn-outline-info serial-cmd-btn" data-cmd="STATUS" type="button">STATUS</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="tac-card-body py-3">
+                        <div class="row g-2 align-items-center">
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25">
+                                    <div class="metric-label">Main Door (GPIO 18)</div>
+                                    <div class="fw-bold font-mono mt-1" id="hwDoorState">CLOSED</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25">
+                                    <div class="metric-label">Room PIR 1 (GPIO 25)</div>
+                                    <div class="fw-bold font-mono mt-1" id="hwPir1State">CLEAR</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25">
+                                    <div class="metric-label">Room PIR 2 (GPIO 26)</div>
+                                    <div class="fw-bold font-mono mt-1" id="hwPir2State">CLEAR</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25">
+                                    <div class="metric-label">ESP32 LEDs &amp; Buzzer (27)</div>
+                                    <div class="d-flex align-items-center gap-2 mt-1 small font-mono">
+                                        <span id="ledGreenBadge" class="badge text-bg-success">GRN</span>
+                                        <span id="ledYellowBadge" class="badge bg-secondary bg-opacity-50 text-light">YLW</span>
+                                        <span id="ledRedBadge" class="badge bg-secondary bg-opacity-50 text-light">RED</span>
+                                        <span id="hwBuzzerText" class="text-secondary ms-1">QUIET</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
 
                 <!-- 15-Second Mobile Grace Period Verification Banner -->
                 <section id="gracePeriodBanner" class="grace-banner mb-4 d-none">
@@ -522,6 +583,43 @@
             <!-- TAB 3: ESP32 INTEGRATION GUIDE & LIVE API TESTER -->
             <!-- ============================================================ -->
             <div class="tab-pane fade" id="tab-esp" role="tabpanel">
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-lg-6">
+                        <div class="tac-card h-100">
+                            <div class="tac-card-header">
+                                <span class="fw-semibold"><i class="bi bi-terminal me-2 text-info"></i>Live ESP32 USB Serial Console (115200 baud)</span>
+                                <span class="font-mono small text-secondary" id="serialTabStatus">Disconnected</span>
+                            </div>
+                            <div class="tac-card-body">
+                                <div id="serialConsoleBox" class="code-box" style="height: 250px; overflow-y: auto; white-space: pre-wrap;">// Connect COM3 above to stream live lines from PROTECT-ESP32...</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-6">
+                        <div class="tac-card h-100">
+                            <div class="tac-card-header">
+                                <span class="fw-semibold"><i class="bi bi-filetype-json me-2 text-success"></i>Recent Hardware JSON Events (SQLite <code>esp_events</code>)</span>
+                            </div>
+                            <div class="table-responsive" style="max-height: 286px; overflow-y: auto;">
+                                <table class="table table-protect table-sm align-middle">
+                                    <thead>
+                                        <tr>
+                                            <th>Event ID</th>
+                                            <th>Type</th>
+                                            <th>Sensor</th>
+                                            <th>State</th>
+                                            <th>Uptime</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="espEventsBody">
+                                        <tr><td colspan="5" class="text-center text-secondary py-3">Waiting for hardware events...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="row g-3">
                     <div class="col-12 col-lg-7">
                         <div class="tac-card h-100">

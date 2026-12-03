@@ -7,7 +7,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "protect.db")
 SCHEMA_PATH = os.path.join(BASE_DIR, "schema.sql")
 
-DEFAULT_NODE_ID = "PROTECT-NODE-01"
+DEFAULT_NODE_ID = "protect-esp32-01"
 
 
 def utc_now() -> datetime:
@@ -30,10 +30,26 @@ def generate_packet_hash(node_id: str, threat_score: float, created_at: str) -> 
 
 
 def get_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
+
+
+def _ensure_migrations(conn: sqlite3.Connection) -> None:
+    """Ensure older protect.db instances gain new ESP32 serial columns cleanly."""
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(nodes)").fetchall()}
+    additions = [
+        ("door_state", "TEXT NOT NULL DEFAULT 'closed'"),
+        ("pir1_state", "TEXT NOT NULL DEFAULT 'clear'"),
+        ("pir2_state", "TEXT NOT NULL DEFAULT 'clear'"),
+        ("firmware_version", "TEXT NOT NULL DEFAULT '0.1.0'"),
+        ("serial_connected", "INTEGER NOT NULL DEFAULT 0"),
+        ("serial_port", "TEXT NOT NULL DEFAULT ''"),
+    ]
+    for col_name, col_def in additions:
+        if col_name not in cols:
+            conn.execute(f"ALTER TABLE nodes ADD COLUMN {col_name} {col_def}")
 
 
 def init_db() -> None:
@@ -43,7 +59,8 @@ def init_db() -> None:
     conn = get_connection()
     try:
         conn.executescript(schema_sql)
-        row = conn.execute("SELECT COUNT(*) AS cnt FROM nodes").fetchone()
+        _ensure_migrations(conn)
+        row = conn.execute("SELECT COUNT(*) AS cnt FROM nodes WHERE node_id = ?", (DEFAULT_NODE_ID,)).fetchone()
         if row["cnt"] == 0:
             seed_initial_data(conn)
         conn.commit()
@@ -57,20 +74,28 @@ def seed_initial_data(conn: sqlite3.Connection) -> None:
 
     conn.execute(
         """
-        INSERT INTO nodes (
+        INSERT OR IGNORE INTO nodes (
             node_id, name, location, armed, operational_state, siren_active,
+            door_state, pir1_state, pir2_state, firmware_version,
+            serial_connected, serial_port,
             power_source, battery_percent, battery_voltage, pir_triggered,
             last_acoustic_class, last_visual_label, last_threat_score,
             threat_threshold, grace_period_seconds, api_key, last_seen
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             DEFAULT_NODE_ID,
             "Primary Perimeter Sentinel",
-            "Main Entry & North Window",
-            1,
-            "STANDBY",
+            "Main Door & Dual PIR Zone",
             0,
+            "DISARMED",
+            0,
+            "closed",
+            "clear",
+            "clear",
+            "0.1.0",
+            0,
+            "",
             "AC_MAINS",
             98,
             4.14,
@@ -85,7 +110,6 @@ def seed_initial_data(conn: sqlite3.Connection) -> None:
         ),
     )
 
-    # Seed historical alerts showing dismissed false-positive and past escalated incident
     t1 = now - timedelta(hours=3, minutes=18)
     t1_exp = t1 + timedelta(seconds=15)
     t1_ack = t1 + timedelta(seconds=7)
@@ -145,7 +169,6 @@ def seed_initial_data(conn: sqlite3.Connection) -> None:
         seeded_alerts,
     )
 
-    # Seed recent sensor telemetry points for live timeline chart
     telemetry_samples = [
         (0, 31.4, "ambient", 0.04, 0.07, "AC_MAINS", 98, 25),
         (0, 33.1, "ambient", 0.05, 0.08, "AC_MAINS", 98, 20),
@@ -175,7 +198,6 @@ def seed_initial_data(conn: sqlite3.Connection) -> None:
             ),
         )
 
-    # Seed power fail-safe events
     power_samples = [
         (
             DEFAULT_NODE_ID,
@@ -211,7 +233,7 @@ def enforce_grace_period_expirations(conn: sqlite3.Connection) -> list[int]:
     """
     Checks any alert in GRACE_PERIOD whose 15s grace window has elapsed.
     Automatically escalates unacknowledged threats to AUTO_ESCALATED_SIREN
-    and activates the 5V Relay + 12V Siren on the node.
+    and activates the physical siren state on the node.
     """
     now = utc_now()
     now_str = iso_now(now)
@@ -229,7 +251,7 @@ def enforce_grace_period_expirations(conn: sqlite3.Connection) -> list[int]:
                 SET status = 'AUTO_ESCALATED_SIREN',
                     acknowledged_at = ?,
                     acknowledged_by = 'System Auto-Escalation (15s Timeout)',
-                    notes = COALESCE(notes || ' ', '') || 'Grace period expired without dismissal; 12V siren triggered.'
+                    notes = COALESCE(notes || ' ', '') || 'Grace period expired without dismissal; siren triggered.'
                 WHERE id = ?
                 """,
                 (now_str, row["id"]),

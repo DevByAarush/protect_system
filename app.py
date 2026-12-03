@@ -15,6 +15,7 @@ from db import (
     parse_iso,
     utc_now,
 )
+from serial_bridge import bridge, list_serial_ports
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SNAPSHOT_DIR = os.path.join(BASE_DIR, "static", "snapshots")
@@ -246,6 +247,14 @@ def api_dashboard():
         ).fetchall()
         power_events = [dict(r) for r in power_rows]
 
+        esp_event_rows = conn.execute(
+            "SELECT * FROM esp_events ORDER BY id DESC LIMIT 25"
+        ).fetchall()
+        esp_events = [dict(r) for r in esp_event_rows]
+
+        node["serial_connected"] = 1 if bridge.connected else 0
+        node["serial_port"] = bridge.port if bridge.connected else ""
+
         # Find active grace period alert if any
         active_grace = None
         now = utc_now()
@@ -280,6 +289,8 @@ def api_dashboard():
                 "alerts": alerts,
                 "telemetry": telemetry,
                 "power_events": power_events,
+                "esp_events": esp_events,
+                "serial": bridge.status(),
                 "stats": {
                     "total_alerts": stats_row["total_alerts"] or 0,
                     "false_positives_mitigated": stats_row["false_positives_mitigated"] or 0,
@@ -352,6 +363,11 @@ def api_verify_alert(alert_id: int):
             (siren_active, op_state, now_str, alert["node_id"]),
         )
         conn.commit()
+        if bridge.connected and action in {"dismiss", "resolve"} and node["siren_active"]:
+            try:
+                bridge.send_command("DISARM")
+            except Exception:
+                pass
         return jsonify({"ok": True, "alert_id": alert_id, "status": new_status, "siren_active": siren_active})
     finally:
         conn.close()
@@ -408,6 +424,11 @@ def api_node_control():
                 (now_str, node_id),
             )
         conn.commit()
+        if bridge.connected and "armed" in data:
+            try:
+                bridge.send_command("ARM" if armed else "DISARM")
+            except Exception:
+                pass
         updated = dict(conn.execute("SELECT * FROM nodes WHERE node_id = ?", (node_id,)).fetchone())
         return jsonify({"ok": True, "node": updated})
     finally:
@@ -774,5 +795,52 @@ def api_esp_command():
         conn.close()
 
 
+# ---------------------------------------------------------------------------
+# USB Serial Bridge Endpoints (for PROTECT-ESP32 Firmware v0.1.0)
+# ---------------------------------------------------------------------------
+@app.route("/api/serial/ports", methods=["GET"])
+def api_serial_ports():
+    return jsonify({"ports": list_serial_ports(), "status": bridge.status()})
+
+
+@app.route("/api/serial/status", methods=["GET"])
+def api_serial_status():
+    return jsonify(bridge.status())
+
+
+@app.route("/api/serial/connect", methods=["POST"])
+def api_serial_connect():
+    data = request.get_json(silent=True) or {}
+    port = str(data.get("port") or "").strip()
+    baudrate = _clamp_int(data.get("baudrate"), 9600, 921600, 115200)
+    if not port:
+        return jsonify({"error": "Please select a COM port (e.g. COM3)."}), 400
+    try:
+        st = bridge.connect(port, baudrate=baudrate)
+        return jsonify({"ok": True, "status": st})
+    except Exception as exc:
+        return jsonify({"error": f"Failed to open {port}: {exc}"}), 400
+
+
+@app.route("/api/serial/disconnect", methods=["POST"])
+def api_serial_disconnect():
+    st = bridge.disconnect()
+    return jsonify({"ok": True, "status": st})
+
+
+@app.route("/api/serial/command", methods=["POST"])
+def api_serial_command():
+    data = request.get_json(silent=True) or {}
+    cmd = str(data.get("command") or "").strip().upper()
+    if cmd not in {"ARM", "DISARM", "STATUS"}:
+        return jsonify({"error": "Command must be ARM, DISARM, or STATUS."}), 400
+    try:
+        bridge.send_command(cmd)
+        return jsonify({"ok": True, "sent": cmd, "status": bridge.status()})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    port = int(os.environ.get("PORT", 3001))
+    app.run(host="0.0.0.0", port=port, debug=False)
