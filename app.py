@@ -252,8 +252,9 @@ def api_dashboard():
         ).fetchall()
         esp_events = [dict(r) for r in esp_event_rows]
 
-        node["serial_connected"] = 1 if bridge.connected else 0
-        node["serial_port"] = bridge.port if bridge.connected else ""
+        st = bridge.status()
+        node["serial_connected"] = 1 if st["connected"] else 0
+        node["serial_port"] = st["port"]
 
         # Find active grace period alert if any
         active_grace = None
@@ -363,7 +364,7 @@ def api_verify_alert(alert_id: int):
             (siren_active, op_state, now_str, alert["node_id"]),
         )
         conn.commit()
-        if bridge.connected and action in {"dismiss", "resolve"} and node["siren_active"]:
+        if bridge.is_any_connected and action in {"dismiss", "resolve"} and node["siren_active"]:
             try:
                 bridge.send_command("DISARM")
             except Exception:
@@ -424,7 +425,7 @@ def api_node_control():
                 (now_str, node_id),
             )
         conn.commit()
-        if bridge.connected and "armed" in data:
+        if bridge.is_any_connected and "armed" in data:
             try:
                 bridge.send_command("ARM" if armed else "DISARM")
             except Exception:
@@ -839,6 +840,26 @@ def api_serial_command():
         return jsonify({"ok": True, "sent": cmd, "status": bridge.status()})
     except Exception as exc:
         return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/esp/serial_relay", methods=["POST"])
+def api_esp_serial_relay():
+    """
+    Receives forwarded USB Serial lines from a laptop running usb_to_render.py
+    and returns queued ARM/DISARM/STATUS commands for the ESP32.
+    """
+    data = request.get_json(silent=True) or {}
+    port = str(data.get("port") or "COM3").strip()
+    lines = data.get("lines") or []
+    if data.get("line"):
+        lines = [data["line"], *lines]
+
+    cmds = bridge.remote_heartbeat(port)
+    for raw_line in lines:
+        text = str(raw_line).strip()
+        if text:
+            bridge.process_line(text)
+    return jsonify({"ok": True, "commands": cmds})
 
 
 if __name__ == "__main__":

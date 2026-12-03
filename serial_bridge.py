@@ -40,6 +40,17 @@ class Esp32SerialBridge:
         self.connected: bool = False
         self.last_error: str = ""
         self.logs: deque[dict] = deque(maxlen=120)
+        self.remote_port: str = ""
+        self.remote_last_seen: float = 0.0
+        self.pending_commands: deque[str] = deque(maxlen=32)
+
+    @property
+    def is_remote_active(self) -> bool:
+        return self.remote_last_seen > 0 and (time.monotonic() - self.remote_last_seen) < 12.0
+
+    @property
+    def is_any_connected(self) -> bool:
+        return self.connected or self.is_remote_active
 
     def _append_log(self, direction: str, text: str) -> None:
         self.logs.append(
@@ -52,9 +63,10 @@ class Esp32SerialBridge:
 
     def status(self) -> dict:
         with self._lock:
+            remote_up = self.is_remote_active
             return {
-                "connected": self.connected,
-                "port": self.port,
+                "connected": self.connected or remote_up,
+                "port": self.port if self.connected else (f"{self.remote_port} (Relay)" if remote_up else ""),
                 "baudrate": self.baudrate,
                 "last_error": self.last_error,
                 "logs": list(self.logs),
@@ -135,12 +147,30 @@ class Esp32SerialBridge:
         if not cmd:
             return
         with self._lock:
-            if not self.connected or self._ser is None:
-                raise RuntimeError("ESP32 USB Serial is not connected")
-            payload = (cmd + "\n").encode("utf-8")
-            self._ser.write(payload)
-            self._ser.flush()
-            self._append_log("TX", cmd)
+            if self.connected and self._ser is not None:
+                payload = (cmd + "\n").encode("utf-8")
+                self._ser.write(payload)
+                self._ser.flush()
+                self._append_log("TX", cmd)
+                return
+            if self.is_remote_active:
+                self.pending_commands.append(cmd)
+                self._append_log("TX-RELAY", cmd)
+                return
+            raise RuntimeError("ESP32 USB Serial is not connected")
+
+    def remote_heartbeat(self, port: str) -> list[str]:
+        with self._lock:
+            was_active = self.is_remote_active
+            self.remote_port = port or "USB-Relay"
+            self.remote_last_seen = time.monotonic()
+            if not was_active:
+                self._append_log("SYS", f"Remote USB Relay connected ({self.remote_port})")
+            cmds = list(self.pending_commands)
+            self.pending_commands.clear()
+        if not was_active:
+            self._update_node_serial_flag(True, f"{self.remote_port} (Relay)")
+        return cmds
 
     def _update_node_serial_flag(self, connected: bool, port: str) -> None:
         conn = get_connection()
