@@ -1,368 +1,207 @@
-:root {
-    --bg-canvas: #070d17;
-    --bg-panel: #0e1726;
-    --bg-panel-elevated: #132033;
-    --border-subtle: rgba(148, 163, 184, 0.16);
-    --border-accent: rgba(56, 189, 248, 0.35);
-    --text-primary: #f1f5f9;
-    --text-muted: #94a3b8;
-    --accent-cyan: #38bdf8;
-    --accent-emerald: #10b981;
-    --accent-amber: #f59e0b;
-    --accent-rose: #ef4444;
-    --mono-font: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+/* P.R.O.T.E.C.T. System — Clean Light / Dark UI */
+
+html {
+    scroll-behavior: smooth;
 }
 
 body {
-    background-color: var(--bg-canvas);
-    background-image:
-        radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.08), transparent 36%),
-        radial-gradient(circle at 85% 0%, rgba(16, 185, 129, 0.06), transparent 32%);
-    color: var(--text-primary);
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    min-height: 100vh;
+    background-color: #f8f9fa;
+    color: #212529;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    padding-top: 64px;
+    transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 .font-mono {
-    font-family: var(--mono-font);
+    font-family: "Cascadia Code", Consolas, "Courier New", monospace;
 }
 
-/* Navbar & Header */
-.protect-navbar {
-    background: rgba(10, 17, 30, 0.92);
-    backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--border-subtle);
+/* Navbar */
+.navbar {
+    background-color: #ffffff !important;
+    transition: background-color 0.25s ease;
 }
 
-.brand-shield {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(16, 185, 129, 0.22));
-    border: 1px solid var(--border-accent);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--accent-cyan);
-    font-size: 1.25rem;
+.navbar .nav-link {
+    color: #495057;
+    font-weight: 500;
+    border-radius: 8px;
+    padding: 0.45rem 0.85rem !important;
 }
 
-.tagline-text {
+.navbar .nav-link.active,
+.navbar .nav-link:hover {
+    color: #0d6efd;
+    background-color: rgba(13, 110, 253, 0.08);
+}
+
+/* Hero Strip */
+.hero-strip {
+    background: linear-gradient(135deg, #eef2ff, #ffffff);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    padding: 1.75rem 0;
+    margin-bottom: 1.75rem;
+}
+
+/* Cards */
+.card {
+    background-color: #ffffff;
+    border: 0;
+    border-radius: 12px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.07);
+    transition: transform 0.2s ease, background-color 0.25s ease;
+}
+
+.sensor-card:hover {
+    transform: translateY(-3px);
+}
+
+.card-label {
     font-size: 0.78rem;
-    color: var(--text-muted);
-    letter-spacing: 0.02em;
-}
-
-/* Tactical Cards */
-.tac-card {
-    background-color: var(--bg-panel);
-    border: 1px solid var(--border-subtle);
-    border-radius: 14px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
-    transition: border-color 0.2s ease, transform 0.15s ease;
-}
-
-.tac-card:hover {
-    border-color: rgba(148, 163, 184, 0.28);
-}
-
-.tac-card-header {
-    padding: 0.9rem 1.15rem;
-    border-bottom: 1px solid var(--border-subtle);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-}
-
-.tac-card-body {
-    padding: 1.15rem;
-}
-
-.metric-label {
-    font-size: 0.72rem;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-muted);
+    letter-spacing: 0.05em;
+    color: #6c757d;
     font-weight: 600;
 }
 
-.metric-value {
+.sensor-value {
     font-size: 1.55rem;
     font-weight: 700;
-    line-height: 1.15;
+    margin-top: 0.35rem;
 }
 
-/* Status Pills & Pulse */
-.status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0.35rem 0.78rem;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    border: 1px solid transparent;
-}
-
-.status-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
+/* LED Indicators */
+.led-dot {
     display: inline-block;
-}
-
-.state-standby {
-    background: rgba(16, 185, 129, 0.12);
-    color: #34d399;
-    border-color: rgba(16, 185, 129, 0.35);
-}
-.state-standby .status-dot {
-    background: #10b981;
-    box-shadow: 0 0 8px #10b981;
-}
-
-.state-evaluating {
-    background: rgba(56, 189, 248, 0.14);
-    color: #7dd3fc;
-    border-color: rgba(56, 189, 248, 0.4);
-}
-.state-evaluating .status-dot {
-    background: #38bdf8;
-    animation: pulseDot 1.2s infinite;
-}
-
-.state-grace {
-    background: rgba(245, 158, 11, 0.16);
-    color: #fbbf24;
-    border-color: rgba(245, 158, 11, 0.5);
-}
-.state-grace .status-dot {
-    background: #f59e0b;
-    animation: pulseDot 0.7s infinite;
-}
-
-.state-siren {
-    background: rgba(239, 68, 68, 0.18);
-    color: #fca5a5;
-    border-color: rgba(239, 68, 68, 0.6);
-}
-.state-siren .status-dot {
-    background: #ef4444;
-    animation: pulseDot 0.45s infinite;
-}
-
-.state-disarmed {
-    background: rgba(148, 163, 184, 0.14);
-    color: #cbd5e1;
-    border-color: rgba(148, 163, 184, 0.32);
-}
-.state-disarmed .status-dot {
-    background: #94a3b8;
-}
-
-@keyframes pulseDot {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.35; transform: scale(1.35); }
-}
-
-/* 15-Second Mobile Grace Period Verification Banner */
-.grace-banner {
-    background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(239, 68, 68, 0.12));
-    border: 1px solid rgba(245, 158, 11, 0.55);
-    border-radius: 16px;
-    padding: 1.25rem;
-    box-shadow: 0 0 32px rgba(245, 158, 11, 0.15);
-}
-
-.countdown-badge {
-    width: 78px;
-    height: 78px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
-    border: 4px solid #f59e0b;
-    background: rgba(15, 23, 42, 0.85);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
+    background-color: #adb5bd;
 }
 
-.countdown-badge .seconds {
-    font-family: var(--mono-font);
-    font-size: 1.45rem;
-    font-weight: 800;
-    color: #fbbf24;
-    line-height: 1;
+.led-dot.green-on {
+    background-color: #198754;
 }
 
-.countdown-badge .unit {
-    font-size: 0.65rem;
-    color: var(--text-muted);
-    text-transform: uppercase;
+.led-dot.yellow-on {
+    background-color: #ffc107;
 }
 
-/* Active Siren Banner */
-.siren-banner {
-    background: linear-gradient(135deg, rgba(239, 68, 68, 0.25), rgba(127, 29, 29, 0.35));
-    border: 1px solid rgba(239, 68, 68, 0.75);
-    border-radius: 16px;
-    padding: 1.2rem;
-    animation: sirenPulse 1.4s infinite ease-in-out;
-}
-
-@keyframes sirenPulse {
-    0%, 100% { box-shadow: 0 0 0 rgba(239, 68, 68, 0.2); }
-    50% { box-shadow: 0 0 28px rgba(239, 68, 68, 0.4); }
-}
-
-/* Snapshot Preview */
-.cam-frame {
-    position: relative;
-    border-radius: 10px;
-    overflow: hidden;
-    background: #060b14;
-    border: 1px solid var(--border-subtle);
-    aspect-ratio: 16 / 9;
-}
-
-.cam-frame img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-}
-
-.cam-overlay-tag {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    background: rgba(7, 13, 23, 0.8);
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    color: #e2e8f0;
-    font-size: 0.7rem;
-    padding: 0.2rem 0.5rem;
-    border-radius: 6px;
+.led-dot.red-on {
+    background-color: #dc3545;
 }
 
 /* Tables */
-.table-protect {
-    color: var(--text-primary);
-    margin-bottom: 0;
-}
-
-.table-protect thead th {
-    background: rgba(19, 32, 51, 0.85);
-    color: var(--text-muted);
-    font-size: 0.72rem;
+.table th {
+    font-size: 0.78rem;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    border-bottom: 1px solid var(--border-subtle);
-    padding: 0.75rem 0.9rem;
+    letter-spacing: 0.04em;
+    color: #6c757d;
+    border-top: 0;
 }
 
-.table-protect tbody td {
-    border-color: var(--border-subtle);
-    padding: 0.75rem 0.9rem;
-    vertical-align: middle;
-    font-size: 0.86rem;
-    background: transparent;
-    color: var(--text-primary);
-}
-
-.table-protect tbody tr:hover td {
-    background: rgba(56, 189, 248, 0.04);
+/* Serial Console */
+.console-box {
+    background-color: #f1f3f5;
+    color: #212529;
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-size: 0.82rem;
+    height: 260px;
+    overflow-y: auto;
+    white-space: pre-wrap;
 }
 
 .thumb-snap {
-    width: 68px;
-    height: 40px;
+    width: 64px;
+    height: 38px;
     object-fit: cover;
     border-radius: 6px;
-    border: 1px solid var(--border-subtle);
     cursor: pointer;
-    transition: transform 0.15s ease;
+    border: 1px solid rgba(0, 0, 0, 0.12);
 }
 
-.thumb-snap:hover {
-    transform: scale(1.06);
-    border-color: var(--accent-cyan);
+footer {
+    background-color: #212529;
+    color: #ffffff;
 }
 
-/* Nav Tabs */
-.nav-pills .nav-link {
-    color: var(--text-muted);
-    border: 1px solid transparent;
-    border-radius: 10px;
-    padding: 0.45rem 0.95rem;
-    font-size: 0.88rem;
-    font-weight: 500;
+/* ============================================================ */
+/* Dark Theme (matching devbyaarush.github.io)                  */
+/* ============================================================ */
+body[data-theme="dark"] {
+    background-color: #121212;
+    color: #e5e5e5;
 }
 
-.nav-pills .nav-link:hover {
-    color: var(--text-primary);
-    background: rgba(148, 163, 184, 0.08);
+body[data-theme="dark"] .navbar {
+    background-color: #1e1e1e !important;
 }
 
-.nav-pills .nav-link.active {
-    background: rgba(56, 189, 248, 0.14);
-    color: var(--accent-cyan);
-    border-color: rgba(56, 189, 248, 0.35);
+body[data-theme="dark"] .navbar-brand,
+body[data-theme="dark"] .nav-link {
+    color: #f5f5f5 !important;
 }
 
-/* Telemetry Sparkline Container */
-.sparkline-box {
-    background: #09111e;
-    border: 1px solid var(--border-subtle);
-    border-radius: 10px;
-    padding: 0.65rem;
+body[data-theme="dark"] .navbar .nav-link.active,
+body[data-theme="dark"] .navbar .nav-link:hover {
+    color: #8da9ff !important;
+    background-color: rgba(141, 169, 255, 0.12);
 }
 
-/* Workflow Step Cards */
-.workflow-step {
-    background: var(--bg-panel-elevated);
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    padding: 1rem;
-    height: 100%;
+body[data-theme="dark"] .navbar-toggler {
+    border-color: rgba(255, 255, 255, 0.2);
+    filter: invert(1);
 }
 
-.step-num {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    background: rgba(56, 189, 248, 0.16);
-    color: var(--accent-cyan);
-    font-weight: 700;
-    font-size: 0.85rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+body[data-theme="dark"] .hero-strip {
+    background: linear-gradient(135deg, #171717, #252535);
+    border-bottom-color: rgba(255, 255, 255, 0.06);
 }
 
-/* Code Block */
-.code-box {
-    background: #060b14;
-    border: 1px solid var(--border-subtle);
-    border-radius: 10px;
-    padding: 0.9rem 1rem;
-    font-family: var(--mono-font);
-    font-size: 0.78rem;
-    color: #cbd5e1;
-    overflow-x: auto;
-    white-space: pre;
+body[data-theme="dark"] .card {
+    background-color: #242424;
+    color: #e5e5e5;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
 }
 
-.form-control-dark, .form-select-dark {
-    background-color: #09111e;
-    border: 1px solid var(--border-subtle);
-    color: var(--text-primary);
+body[data-theme="dark"] .text-muted,
+body[data-theme="dark"] .card-label {
+    color: #aaaaaa !important;
 }
 
-.form-control-dark:focus, .form-select-dark:focus {
-    background-color: #09111e;
-    border-color: var(--accent-cyan);
-    color: var(--text-primary);
-    box-shadow: 0 0 0 0.2rem rgba(56, 189, 248, 0.18);
+body[data-theme="dark"] .text-primary {
+    color: #8da9ff !important;
+}
+
+body[data-theme="dark"] .table {
+    color: #e5e5e5;
+    --bs-table-bg: transparent;
+    --bs-table-border-color: rgba(255, 255, 255, 0.1);
+}
+
+body[data-theme="dark"] .table th {
+    color: #aaaaaa;
+}
+
+body[data-theme="dark"] .console-box {
+    background-color: #181818;
+    color: #d4d4d4;
+}
+
+body[data-theme="dark"] .form-select,
+body[data-theme="dark"] .form-control {
+    background-color: #1a1a1a;
+    color: #e5e5e5;
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+body[data-theme="dark"] .modal-content {
+    background-color: #242424;
+    color: #e5e5e5;
+}
+
+body[data-theme="dark"] footer {
+    background-color: #080808;
 }

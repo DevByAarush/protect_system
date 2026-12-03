@@ -17,16 +17,18 @@ from db import (
 
 
 def list_serial_ports() -> list[dict]:
+    raw_ports = sorted(serial.tools.list_ports.comports(), key=lambda x: x.device)
     ports = []
-    for p in serial.tools.list_ports.comports():
+    for idx, p in enumerate(raw_ports, start=1):
+        label = "ESP32 Module" if len(raw_ports) == 1 else f"ESP32 Module #{idx}"
         ports.append(
             {
                 "device": p.device,
-                "description": p.description or p.device,
-                "hwid": p.hwid or "",
+                "label": label,
+                "description": p.description or label,
             }
         )
-    return sorted(ports, key=lambda x: x["device"])
+    return ports
 
 
 class Esp32SerialBridge:
@@ -66,7 +68,9 @@ class Esp32SerialBridge:
             remote_up = self.is_remote_active
             return {
                 "connected": self.connected or remote_up,
-                "port": self.port if self.connected else (f"{self.remote_port} (Relay)" if remote_up else ""),
+                "local_connected": self.connected,
+                "remote_connected": remote_up,
+                "port": "ESP32 Module" if (self.connected or remote_up) else "",
                 "baudrate": self.baudrate,
                 "last_error": self.last_error,
                 "logs": list(self.logs),
@@ -104,9 +108,9 @@ class Esp32SerialBridge:
             self.connected = True
             self.last_error = ""
             self._stop_event.clear()
-            self._append_log("SYS", f"Connected to {port} @ {baudrate} baud")
+            self._append_log("SYS", f"Connected to ESP32 Module @ {baudrate} baud")
 
-        self._update_node_serial_flag(True, port)
+        self._update_node_serial_flag(True, "ESP32 Module")
 
         self._thread = threading.Thread(target=self._reader_loop, daemon=True)
         self._thread.start()
@@ -162,14 +166,14 @@ class Esp32SerialBridge:
     def remote_heartbeat(self, port: str) -> list[str]:
         with self._lock:
             was_active = self.is_remote_active
-            self.remote_port = port or "USB-Relay"
+            self.remote_port = "ESP32 Module"
             self.remote_last_seen = time.monotonic()
             if not was_active:
-                self._append_log("SYS", f"Remote USB Relay connected ({self.remote_port})")
+                self._append_log("SYS", "ESP32 Module connected")
             cmds = list(self.pending_commands)
             self.pending_commands.clear()
         if not was_active:
-            self._update_node_serial_flag(True, f"{self.remote_port} (Relay)")
+            self._update_node_serial_flag(True, "ESP32 Module")
         return cmds
 
     def _update_node_serial_flag(self, connected: bool, port: str) -> None:
@@ -438,8 +442,8 @@ class Esp32SerialBridge:
                     pir_triggered,
                     last_visual,
                     last_score,
-                    1 if self.connected else node["serial_connected"],
-                    self.port if self.connected else node["serial_port"],
+                    1 if self.is_any_connected else node["serial_connected"],
+                    "ESP32 Module" if self.is_any_connected else node["serial_port"],
                     now_str,
                     device_id,
                 ),
